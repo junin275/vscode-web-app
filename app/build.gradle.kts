@@ -31,5 +31,4 @@ android {
 
 dependencies {
     // Fase 1: sem dependencias externas (framework puro).
-    implementation("androidx.core:core-ktx:1.13.1")
 }
