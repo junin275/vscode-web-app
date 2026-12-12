@@ -198,7 +198,7 @@ class ServerService : Service() {
     // ---------------- execucao (proot) ----------------
     private fun prootProcess(innerCmd: String): Process {
         val pb = ProcessBuilder(
-            "/system/bin/linker64", "--library-path", libDir.absolutePath,
+            "/system/bin/linker64",
             File(applicationInfo.nativeLibraryDir, "libproot.so").absolutePath,
             "-r", rootfs.absolutePath,
             "-b", "/proc", "-b", "/dev", "-b", "/sys",
