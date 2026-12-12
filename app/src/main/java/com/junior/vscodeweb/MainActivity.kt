@@ -30,13 +30,13 @@ class MainActivity : Activity() {
             settings.allowContentAccess = true
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.setSupportMultipleWindows(true)
-            webViewClient = object : WebViewClient() {
-                override fun onProgressChanged(v: WebView?, p: Int) {
-                    progress.progress = p
-                    progress.visibility = if (p >= 100) View.GONE else View.VISIBLE
+            webViewClient = object : WebViewClient() {}
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress.progress = newProgress
+                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
                 }
             }
-            webChromeClient = WebChromeClient()
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         root.addView(
