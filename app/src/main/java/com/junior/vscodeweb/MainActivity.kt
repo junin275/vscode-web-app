@@ -2,6 +2,7 @@ package com.junior.vscodeweb
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -10,18 +11,25 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var overlay: LinearLayout
+    private lateinit var statusView: TextView
+    private lateinit var bar: ProgressBar
+    @Volatile private var loaded = false
+    @Volatile private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val root = FrameLayout(this)
-        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        progress.max = 100
 
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -31,25 +39,78 @@ class MainActivity : Activity() {
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.setSupportMultipleWindows(true)
             webViewClient = object : WebViewClient() {}
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-                }
-            }
+            webChromeClient = WebChromeClient()
+            visibility = View.INVISIBLE
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
-        root.addView(
-            progress,
-            FrameLayout.LayoutParams(-1, 6, Gravity.TOP)
-        )
+
+        overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#1e1e1e"))
+            setPadding(64, 64, 64, 64)
+        }
+        val title = TextView(this).apply {
+            text = "VS Code Web"
+            textSize = 26f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        statusView = TextView(this).apply {
+            text = ServerService.statusText
+            textSize = 15f
+            setTextColor(Color.parseColor("#9cdcfe"))
+            gravity = Gravity.CENTER
+        }
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+        }
+        overlay.addView(title)
+        overlay.addView(statusView)
+        overlay.addView(bar, LinearLayout.LayoutParams(-1, 10).apply { topMargin = 40 })
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
 
         enterFullscreen()
-
-        // Sobe o servico em foreground (fase 2: ele gerencia proot + code-server).
         startForegroundService(Intent(this, ServerService::class.java))
-        web.loadUrl(SERVER_URL)
+
+        Thread { pollUntilReady() }.start()
+    }
+
+    private fun pollUntilReady() {
+        while (!destroyed && !loaded) {
+            runOnUiThread {
+                statusView.text = ServerService.statusText
+                val p = ServerService.progressPct
+                if (p >= 0) { bar.isIndeterminate = false; bar.progress = p } else { bar.isIndeterminate = true }
+            }
+            if (ServerService.ready || httpOk()) {
+                runOnUiThread {
+                    if (!loaded) {
+                        loaded = true
+                        overlay.visibility = View.GONE
+                        web.visibility = View.VISIBLE
+                        web.loadUrl(SERVER_URL)
+                    }
+                }
+                return
+            }
+            Thread.sleep(1000)
+        }
+    }
+
+    private fun httpOk(): Boolean {
+        return try {
+            val c = (URL(SERVER_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 2000; readTimeout = 2000; instanceFollowRedirects = false
+            }
+            val code = c.responseCode
+            c.disconnect()
+            code in 200..399
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun enterFullscreen() {
@@ -71,11 +132,12 @@ class MainActivity : Activity() {
 
     @Deprecated("deprecated")
     override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+        if (::web.isInitialized && web.canGoBack()) web.goBack() else moveTaskToBack(true)
     }
 
     override fun onDestroy() {
-        web.destroy()
+        destroyed = true
+        if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }
 

@@ -1,0 +1,19 @@
+{
+  "name": "abrir-site-local",
+  "displayName": "Abrir Site Local no Navegador do VS Code",
+  "description": "Abre sites locais (localhost) no Simple Browser do VS Code",
+  "version": "0.1.0",
+  "publisher": "local",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "abrirSiteLocal.show", "title": "Abrir site local no navegador do VS Code", "category": "Site Local" }
+    ],
+    "keybindings": [
+      { "command": "abrirSiteLocal.show", "key": "ctrl+shift+o", "mac": "cmd+shift+o" }
+    ]
+  }
+}
