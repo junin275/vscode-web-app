@@ -3,7 +3,9 @@ package com.junior.vscodeweb
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.os.Message
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -38,8 +40,36 @@ class MainActivity : Activity() {
             settings.allowContentAccess = true
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.setSupportMultipleWindows(true)
-            webViewClient = object : WebViewClient() {}
-            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    // Links externos (ex.: login OAuth do Codex): abre no navegador do sistema.
+                    // O callback volta pra localhost (servidor segue rodando em background).
+                    if (request.isForMainFrame && !url.startsWith(SERVER_URL)) {
+                        openExternalUrl(url)
+                        return true
+                    }
+                    return false
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                // window.open() (login OAuth etc.): captura a URL e abre no navegador do sistema
+                override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
+                    val nw = WebView(this@MainActivity)
+                    nw.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: WebView?, req: android.webkit.WebResourceRequest?): Boolean {
+                            val u = req?.url?.toString() ?: return true
+                            openExternalUrl(u)
+                            v?.destroy()
+                            return true
+                        }
+                    }
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    transport.webView = nw
+                    resultMsg.sendToTarget()
+                    return true
+                }
+            }
             visibility = View.INVISIBLE
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
@@ -97,6 +127,14 @@ class MainActivity : Activity() {
                 return
             }
             Thread.sleep(1000)
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            web.loadUrl(url)
         }
     }
 
