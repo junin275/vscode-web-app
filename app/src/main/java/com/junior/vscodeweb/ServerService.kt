@@ -62,8 +62,6 @@ class ServerService : Service() {
 
     private fun copyProotAssets() {
         val jobs = listOf(
-            "bin/proot" to File(binDir, "proot"),
-            "bin/proot-loader" to File(binDir, "proot-loader"),
             "lib/libtalloc.so.2" to File(libDir, "libtalloc.so.2"),
             "lib/libandroid-shmem.so" to File(libDir, "libandroid-shmem.so")
         )
@@ -200,14 +198,15 @@ class ServerService : Service() {
     private fun prootProcess(innerCmd: String): Process {
         val pb = ProcessBuilder(
             "/system/bin/linker64", "--library-path", libDir.absolutePath,
-            File(binDir, "proot").absolutePath,
+            File(applicationInfo.nativeLibraryDir, "libproot.so").absolutePath,
             "-r", rootfs.absolutePath,
             "-b", "/proc", "-b", "/dev", "-b", "/sys",
             "-b", "${resolv.absolutePath}:/etc/resolv.conf",
             "-w", "/root",
             "/bin/bash", "-c", innerCmd
         )
-        pb.environment()["PROOT_LOADER"] = File(binDir, "proot-loader").absolutePath
+        pb.environment()["PROOT_LOADER"] = File(applicationInfo.nativeLibraryDir, "libprootloader.so").absolutePath
+        pb.environment()["LD_LIBRARY_PATH"] = libDir.absolutePath
         pb.environment()["HOME"] = "/root"
         pb.environment()["TERM"] = "xterm-256color"
         pb.redirectErrorStream(true)
@@ -233,7 +232,8 @@ class ServerService : Service() {
                 val inner = "export PATH=/opt/code-server/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; exec code-server --bind-addr 0.0.0.0:8080 --auth none --reconnection-grace-time 86400"
                 val p = prootProcess(inner)
                 pollReady(p)
-                p.waitFor()
+                val code = p.waitFor()
+                if (!ready) setStatus("Servidor caiu (exit $code): ${lastLogLine()}")
             } catch (e: Exception) {
                 log("watchdog: ${e.message}")
             }
@@ -241,6 +241,23 @@ class ServerService : Service() {
             setStatus("Reiniciando servidor...")
             Thread.sleep(3000)
         }
+    }
+
+    private fun lastLogLine(): String {
+        return try {
+            if (!logFile.exists()) return "sem log"
+            val start = maxOf(0L, logFile.length() - 4096)
+            logFile.inputStream().use { ins ->
+                var skipped = 0L
+                while (skipped < start) {
+                    val nn = ins.skip(start - skipped)
+                    if (nn <= 0) break
+                    skipped += nn
+                }
+                val text = ins.readBytes().toString(Charsets.UTF_8)
+                text.lineSequence().lastOrNull { it.isNotBlank() }?.take(140) ?: "sem log"
+            }
+        } catch (e: Exception) { "sem log" }
     }
 
     private fun pollReady(p: Process) {
