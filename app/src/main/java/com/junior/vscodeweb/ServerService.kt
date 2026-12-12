@@ -138,6 +138,11 @@ class ServerService : Service() {
         File(rootfs, "root/.local/share/code-server/extensions").mkdirs()
         val cfg = File(rootfs, "root/.codex/config.toml")
         if (!cfg.exists()) cfg.writeText("sandbox_mode = \"danger-full-access\"\n")
+        // CA bundle pro TLS (token exchange do login do Codex -> auth.openai.com)
+        try {
+            val certDir = File(rootfs, "etc/ssl/certs").apply { mkdirs() }
+            assets.open("ca-certificates.crt").use { i -> File(certDir, "ca-certificates.crt").outputStream().use { i.copyTo(it) } }
+        } catch (e: Exception) { log("ca bundle: ${e.message}") }
     }
 
     private fun ensureExtension() {
@@ -220,6 +225,7 @@ class ServerService : Service() {
         val pb = ProcessBuilder(args)
         pb.environment()["PROOT_LOADER"] = File(applicationInfo.nativeLibraryDir, "libprootloader.so").absolutePath
         pb.environment()["LD_LIBRARY_PATH"] = libDir.absolutePath
+        pb.environment()["SSL_CERT_FILE"] = "/etc/ssl/certs/ca-certificates.crt"
         pb.environment()["HOME"] = "/root"
         pb.environment()["TERM"] = "xterm-256color"
         pb.redirectErrorStream(true)
