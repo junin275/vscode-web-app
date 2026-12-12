@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.Message
 import android.view.Gravity
 import android.view.View
@@ -103,6 +104,7 @@ class MainActivity : Activity() {
         setContentView(root)
 
         enterFullscreen()
+        maybeRequestStorage()
         startForegroundService(Intent(this, ServerService::class.java))
 
         Thread { pollUntilReady() }.start()
@@ -149,6 +151,18 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             false
         }
+    }
+
+    private fun maybeRequestStorage() {
+        try {
+            if (!Environment.isExternalStorageManager()) {
+                val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
+                if (!prefs.getBoolean("asked_storage", false)) {
+                    prefs.edit().putBoolean("asked_storage", true).apply()
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null)))
+                }
+            }
+        } catch (e: Exception) { }
     }
 
     private fun enterFullscreen() {

@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Environment
 import android.os.IBinder
 import android.system.Os
 import org.json.JSONObject
@@ -155,9 +156,17 @@ class ServerService : Service() {
             val wb = File(rootfs, "opt/code-server/lib/vscode/out/vs/code/browser/workbench/workbench.html")
             if (wb.exists()) {
                 var h = wb.readText()
-                if (!h.contains("__FULLSCREEN_ON_GESTURE__") && h.contains("</body>")) {
-                    val snippet = "<script>/*__FULLSCREEN_ON_GESTURE__*/(function(){var h=function(){var el=document.documentElement;if(el.requestFullscreen){try{var p=el.requestFullscreen();if(p&&p.catch)p.catch(function(){});}catch(e){}}document.removeEventListener(\"pointerdown\",h,true);document.removeEventListener(\"keydown\",h,true);};document.addEventListener(\"pointerdown\",h,true);document.addEventListener(\"keydown\",h,true);})();</" + "script>"
-                    wb.writeText(h.replace("</body>", snippet + "</body>"))
+                if (!h.contains("__MOBILE_CONTROLS__")) {
+                    val snippet = "<script>/*__MOBILE_CONTROLS__*/(function(){try{var h=function(){var el=document.documentElement;if(el.requestFullscreen){try{var p=el.requestFullscreen();if(p&&p.catch)p.catch(function(){});}catch(e){}}document.removeEventListener('pointerdown',h,true);document.removeEventListener('keydown',h,true);};document.addEventListener('pointerdown',h,true);document.addEventListener('keydown',h,true);function key(k,c,ctrl){var o={key:k,code:c,bubbles:true,cancelable:true,ctrlKey:!!ctrl};var t=document.activeElement||document.body;t.dispatchEvent(new KeyboardEvent('keydown',o));t.dispatchEvent(new KeyboardEvent('keyup',o));}var bar=document.createElement('div');bar.style.cssText='position:fixed;right:10px;bottom:12px;z-index:99999;display:flex;gap:8px';function mk(txt,fn){var b=document.createElement('button');b.textContent=txt;b.style.cssText='width:52px;height:52px;border-radius:50%;border:1px solid #666;background:rgba(30,30,30,.85);color:#fff;font-size:18px';b.addEventListener('touchstart',function(e){e.preventDefault();fn();},{passive:false});b.addEventListener('mousedown',function(e){e.preventDefault();fn();});bar.appendChild(b);}mk('⎋',function(){key('Escape','Escape',false);});mk('✕',function(){key('w','KeyW',true);});document.body.appendChild(bar);}catch(e){}})();</" + "script>"
+                    val startTag = "<script>/*__FULLSCREEN_ON_GESTURE__*/"
+                    val si = h.indexOf(startTag)
+                    h = if (si >= 0) {
+                        val end = h.indexOf("</" + "script>", si)
+                        if (end >= 0) h.substring(0, si) + snippet + h.substring(end + 9) else h
+                    } else if (h.contains("</body>")) {
+                        h.replace("</body>", snippet + "</body>")
+                    } else h
+                    wb.writeText(h)
                 }
             }
         } catch (e: Exception) { log("patch fullscreen: ${e.message}") }
@@ -197,15 +206,18 @@ class ServerService : Service() {
 
     // ---------------- execucao (proot) ----------------
     private fun prootProcess(innerCmd: String): Process {
-        val pb = ProcessBuilder(
+        val args = mutableListOf(
             "/system/bin/linker64",
             File(applicationInfo.nativeLibraryDir, "libproot.so").absolutePath,
             "-r", rootfs.absolutePath,
             "-b", "/proc", "-b", "/dev", "-b", "/sys",
-            "-b", "${resolv.absolutePath}:/etc/resolv.conf",
-            "-w", "/root",
-            "/bin/bash", "-c", innerCmd
+            "-b", "${resolv.absolutePath}:/etc/resolv.conf"
         )
+        if (Environment.isExternalStorageManager()) {
+            args.addAll(listOf("-b", "/storage/emulated/0:/sdcard"))
+        }
+        args.addAll(listOf("-w", "/root", "/bin/bash", "-c", innerCmd))
+        val pb = ProcessBuilder(args)
         pb.environment()["PROOT_LOADER"] = File(applicationInfo.nativeLibraryDir, "libprootloader.so").absolutePath
         pb.environment()["LD_LIBRARY_PATH"] = libDir.absolutePath
         pb.environment()["HOME"] = "/root"
