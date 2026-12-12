@@ -44,6 +44,7 @@ class ServerService : Service() {
             resolv = File(filesDir, "resolv.conf")
             logFile = File(filesDir, "server.log")
             copyProotAssets()
+            log("nativeLibDir=${applicationInfo.nativeLibraryDir} prootLib=${File(applicationInfo.nativeLibraryDir, "libproot.so").exists()} loader=${File(applicationInfo.nativeLibraryDir, "libprootloader.so").exists()}")
             if (!resolv.exists()) resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\n")
             ensureUbuntu()
             ensureCodeServer()
@@ -233,13 +234,13 @@ class ServerService : Service() {
                 val p = prootProcess(inner)
                 pollReady(p)
                 val code = p.waitFor()
-                if (!ready) setStatus("Servidor caiu (exit $code): ${lastLogLine()}")
+                if (!ready) setStatus("Caiu (exit $code): ${lastLogLine()}")
             } catch (e: Exception) {
+                setStatus("Erro: ${e.message}")
                 log("watchdog: ${e.message}")
             }
             ready = false
-            setStatus("Reiniciando servidor...")
-            Thread.sleep(3000)
+            Thread.sleep(5000)
         }
     }
 
