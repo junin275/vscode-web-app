@@ -103,6 +103,16 @@ class MainActivity : Activity() {
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
 
+        // Limpa cache do WebView quando o app atualiza (senao o HTML antigo fica preso)
+        try {
+            val vn = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+            val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
+            if (prefs.getString("seen_version", "") != vn) {
+                web.clearCache(true)
+                prefs.edit().putString("seen_version", vn).apply()
+            }
+        } catch (e: Exception) { }
+
         enterFullscreen()
         maybeRequestStorage()
         startForegroundService(Intent(this, ServerService::class.java))
